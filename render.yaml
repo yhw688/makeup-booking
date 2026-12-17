@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: starter
     autoDeployTrigger: off
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci && npm run build && npm prune --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
     maxShutdownDelaySeconds: 60
@@ -43,7 +43,7 @@ services:
     runtime: node
     schedule: "* * * * *"
     autoDeployTrigger: off
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci && npm run build && npm prune --omit=dev
     startCommand: node scripts/trigger-jobs.js
     envVars:
       - key: NODE_VERSION

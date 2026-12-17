@@ -11,9 +11,15 @@
     "worker:once": "node worker.js --once",
     "test:e2e": "playwright test",
     "format:check": "prettier --check lib db/database.js utils server.js worker.js scripts public/admin.* public/booking.js test playwright.config.js",
-    "security:check": "node scripts/security-check.js"
+    "security:check": "node scripts/security-check.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "predev": "npm run build",
+    "pretest:e2e": "npm run build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1192.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^12.11.1",
     "dotenv": "^16.4.1",
@@ -21,12 +27,19 @@
     "express-rate-limit": "^8.7.3",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
-    "luxon": "^3.7.2"
+    "luxon": "^3.7.2",
+    "pg": "^8.23.1",
+    "redis": "^6.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "prettier": "^3.9.10",
-    "supertest": "^7.3.2"
+    "supertest": "^7.3.2",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22 <25"
