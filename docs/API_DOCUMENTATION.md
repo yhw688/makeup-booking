@@ -13,3 +13,5 @@ PATCH /api/appointments/:id/reschedule requires an authenticated admin cookie an
 ```
 
 A successful move returns 200 and the updated appointment with the same ID. Only future, timed, confirmed appointments qualify. The service rechecks the window, current duration and buffer under the calendar lock, excludes the original row, increments revision and replaces confirmation and reminder jobs. Repeating the current slot with the current revision is a no-op. Stale revisions, ineligible bookings or unavailable targets return 409. Reload details after a lost response before retrying. Invalid input returns 400. No new UI or customer permissions are introduced. A provider request already in flight cannot be recalled.
+
+GET /api/ready returns 200 when the database settings row is accessible and 503 otherwise. Redis is optional and does not determine readiness. Availability uses server-side caching in configured PostgreSQL environments. The public response and no-store browser policy are unchanged. Every mutation validates its slot directly against the database.

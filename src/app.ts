@@ -1,3 +1,4 @@
+import type { AvailabilityCache } from "./cache";
 import * as repo from "./repository";
 import {
   parseSettings,
@@ -26,11 +27,13 @@ export function createApp({
   config = process.env,
   now = Date.now,
   send = deliver,
+  cache,
 }: {
   db: Store;
   config?: NodeJS.ProcessEnv;
   now?: () => number;
   send?: Send;
+  cache?: AvailabilityCache;
 }) {
   const { production, hash, secret } = validate(config);
   const { auth, csrf } = guards(now);
@@ -155,7 +158,12 @@ export function createApp({
       res.json({
         success: true,
         timezone: "America/New_York",
-        data: await available(db, req.query.date, req.query.service, now()),
+        data: await (cache?.lookup ?? available)(
+          db,
+          req.query.date,
+          req.query.service,
+          now(),
+        ),
       });
     } catch (e) {
       next(e);

@@ -17,6 +17,15 @@ x-pg: &pg
     timeout: 3s
     retries: 20
 services:
+  redis:
+    image: redis:7-alpine
+    networks: [private]
+    command: ["redis-server","--save","","--appendonly","no","--maxmemory","32mb","--maxmemory-policy","allkeys-lru"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
   postgres:
     <<: *pg
     environment: { POSTGRES_DB: booking_dev, POSTGRES_PASSWORD: fixture }
@@ -34,6 +43,7 @@ services:
     volumes: [identity:/app/local]
     environment:
       <<: *env
+      REDIS_URL: redis://redis:6379
       APP_ORIGIN: http://localhost:${STUDIO_PORT:-3000}
       STUDIO_PASSWORD: ${STUDIO_PASSWORD:-local-studio-only}
     depends_on:
@@ -53,13 +63,25 @@ services:
     profiles: [test]
     environment: { POSTGRES_DB: booking_test, POSTGRES_PASSWORD: fixture }
     tmpfs: [/var/lib/postgresql/data]
+  test-cache:
+    profiles: [test]
+    image: redis:7-alpine
+    networks: [private]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
   tests:
     profiles: [test]
     build: { context: ., target: test }
     environment:
+      TEST_REDIS_URL: redis://test-cache:6379
       TEST_DATABASE_URL: postgres://postgres:fixture@test-db:5432/booking_test
     networks: [private]
     depends_on:
+      test-cache: { condition: service_healthy }
       test-db: { condition: service_healthy }
 networks:
   private: { internal: true }

@@ -6,7 +6,7 @@ Base main 719d0bb includes PR 5. Open PR 6 (32f22a0) supplies browser retry keys
 - [x] 2. Compile strict domain contracts and validate at HTTP boundaries.
 - [x] 3. Add pooled PostgreSQL, constraints, migration rehearsal and query plans.
 - [x] 4. Package isolated development stack and verify readiness.
-- [ ] 5. Cache availability with version fencing and test outages.
+- [x] 5. Cache availability with version fencing and test outages.
 - [ ] 6. Prepare private object storage and delivery without deployment.
 - [ ] 7. Exercise mixed workloads, update CI and publish evidence.
 
@@ -24,3 +24,12 @@ Production stays on SQLite. No production cutover or real email verification. Ph
 ## Phase 4
 
 Compose startup, migration completion, application readiness, worker heartbeat and 101 tests verified on an isolated local project. See [setup and reset](DOCKER_SETUP.md).
+
+## Phase 5
+
+- [x] Version availability keys in PostgreSQL and expire Redis entries after 30 seconds.
+- [x] Exercise invalidation, rollback, elapsed slots and real TCP outage recovery in the 103-test container suite.
+- [x] Stop Redis in the isolated stack, compare HTTP responses, submit and replay one synthetic request, reconnect and verify exactly two mock deliveries.
+- [x] Record [repeated cache trials](PERFORMANCE_REPORT.md) and document the [outbox and rate limit decisions](ARCHITECTURE.md).
+
+The temporary validation project has been stopped. No production deployment. Next planned work is phase 6, pending a separate request.

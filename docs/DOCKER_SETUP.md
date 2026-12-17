@@ -16,6 +16,7 @@ The application and worker run as the Node image's non-root user. The runtime co
 flowchart LR
   Browser -->|loopback| Web
   Web --> PG[(PostgreSQL)]
+  Web --> Redis[(Disposable slots)]
   Worker --> PG
   Worker --> Mock[Mock delivery]
   PG --> Calendar[(calendar volume)]
@@ -40,3 +41,19 @@ docker compose --profile test down
 Tests run in a separate database on tmpfs with a new schema per PostgreSQL test. To reset safely, stop this project and start with a fresh project name, for example `docker compose -p makeup-studio-clean01 up --build -d --wait`. Use that same -p option for subsequent commands. Old volumes remain untouched. To deliberately discard only that disposable project's data after checking its name and volume list, run `docker compose -p makeup-studio-clean01 --profile test down --volumes`. Do not use global prune. No production directories or volumes are mounted.
 
 For production SQLite, the existing deployment path remains separate. The runtime image requires explicit production configuration, persistent writable DB_PATH and an HTTPS reverse proxy. The development Compose file is not a production manifest.
+
+## Redis and tests
+
+Redis 7 stays on the internal network. Only web connects to it. Cache data is disposable with a 32 MB eviction budget, allkeys-lru and persistence disabled. The worker never needs Redis. The test profile uses its own test-cache and test-db. It cannot send mail through the application transport in these tests.
+
+```sh
+docker compose run --rm --build tests
+docker compose run --rm --build tests node scripts/benchmark-cache.js
+docker compose logs --tail=30 web redis
+docker compose stop redis
+curl -fsS http://localhost:3000/api/ready
+docker compose start redis
+docker compose logs --tail=30 web
+```
+
+During the outage, reload the booking calendar for a seeded date. The API continues to read PostgreSQL. Look for cache_offline followed by cache_ready after restarting. The automated disconnection test cuts only a test TCP proxy and leaves unrelated Redis connections alone. To disable caching in native local development leave REDIS_URL blank. When upgrading an existing local database, run npm run db:migrate before enabling REDIS_URL. Compose performs this step at startup.

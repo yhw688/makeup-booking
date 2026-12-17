@@ -4,6 +4,10 @@ Development uses [PostgreSQL 16](docs/DATABASE_DESIGN.md). Production stays on S
 
 Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and SendGrid. One administrator manages booking requests, time windows, confirmations and cancellations at `/admin.html`. Customers continue using the original public website.
 
+## Docker quick start
+
+For synthetic local development, run `docker compose up --build -d --wait`, then `docker compose exec web node dist/import.js seed`. Open http://localhost:3000. The web process uses PostgreSQL and a disposable Redis availability cache. A separate worker simulates delivery. No cloud or email credentials are required. See [Docker setup](docs/DOCKER_SETUP.md), [cache guarantees](docs/ARCHITECTURE.md#availability-cache) and [benchmark method](docs/PERFORMANCE_REPORT.md).
+
 ## Architecture
 
 - `src/server.ts`: environment loading, database connection, HTTP startup and graceful shutdown.
@@ -18,7 +22,7 @@ Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and S
 
 SQLite is for one small-business web instance on a persistent local disk. Horizontal scaling and independently hosted database workers need a shared database architecture such as Postgres; do not give each instance a separate SQLite copy.
 
-## Local setup and administrator credentials
+## Native setup and administrator credentials
 
 Use Node 22 or 24. Node 24 is the deployment reference.
 

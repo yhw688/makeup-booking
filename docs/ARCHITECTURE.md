@@ -68,3 +68,33 @@ The migration started with src/domain.ts and src/requests.ts. Next, database con
 - src/repository.ts binds query filters and calendar settings. src/appointments.ts coordinates booking, status and rescheduling transactions. src/scheduling.ts reads candidate conflicts and src/domain.ts computes slots.
 - src/jobs.ts checks the current revision before sending confirmations or reminders. src/mailer.ts accepts an injectable HTTP transport.
 - The statement driver has a typed row contract. TypeScript cannot prove that a SQL projection matches that contract. Both database test suites run the real statements.
+
+## Availability cache
+
+Only the public availability GET can use Redis. Keys have the form `studio:slots:v1:<calendar UUID>:<date>:<service>`. Values contain slot times and labels only. A 30-second TTL bounds unused keys. A cache hit still reads one PostgreSQL row, validates the payload and removes elapsed slots using the application clock.
+
+```mermaid
+flowchart TD
+  Get[GET availability] --> Online{Redis ready?}
+  Online -->|No| Compute[Compute from PostgreSQL]
+  Online -->|Yes| Version[Read committed calendar UUID]
+  Version --> Lookup{Valid cache hit?}
+  Lookup -->|Yes| Filter[Remove elapsed slots]
+  Lookup -->|Miss| Compute
+  Lookup -->|Error| Compute
+  Compute -->|Healthy miss| Set[SET under original UUID for 30 seconds]
+  Write[Calendar mutation] --> Lock[Lock and validate against DB]
+  Lock --> Trigger[Trigger changes UUID in same transaction]
+  Trigger --> Commit[Commit data and UUID together]
+  Commit --> Version
+```
+
+Migration 002 assigns a new random generation on each statement changing appointments, availability or settings. This covers cancellations, reschedules, cross-day buffers, pending inserts, imports and direct SQL edits. Rollback restores the previous UUID. A delayed cache fill writes under the generation it read, so later readers cannot select it after a commit. A read already in progress can still return an old view. Booking, confirmation and moves always recompute without Redis inside the calendar transaction. The GiST constraint remains the final check for timed confirmations.
+
+The generation row serializes writes and invalidates all days, including on pending submissions. This sacrifices hit rate for simple cross-day consistency on one calendar. A larger service could partition by artist and coordinate both dates. Redis has no offline queue, a bounded command queue, 100 ms command deadlines and reconnect backoff. A missing or malformed entry cannot authorize a booking. Database failures remain visible. PostgreSQL is mandatory. Redis is optional. Without REDIS_URL, or on production SQLite, reads use the existing path.
+
+## Background jobs and rate limits
+
+Keep the database outbox. There are two immediate jobs per request and revision-specific confirmations and reminders. The existing unique key, claims, expiry, exponential retry, failed state and cancellation share a database transaction with booking changes. BullMQ would need a relay and consumer deduplication to preserve atomic handoff. No queue bottleneck has been established. Reconsider if queue age or database contention grows. Delivery remains at least once. Provider acceptance just before a crash can still cause duplicates.
+
+The existing per-process IP limits suit the single web process and remain active during cache outages. Multiple replicas would multiply those limits. Before scaling out, evaluate a shared counter with atomic expiry, a separately protected Redis instance and an explicit login failure policy. Do not share authentication counters with an evictable cache.
