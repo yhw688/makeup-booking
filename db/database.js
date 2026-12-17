@@ -44,6 +44,11 @@ function openDatabase(filename) {
         new Date().toISOString(),
       );
     }
+    db.exec(`CREATE TABLE IF NOT EXISTS booking_requests (
+      key_hash TEXT PRIMARY KEY NOT NULL,
+      payload_hash TEXT NOT NULL,
+      appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE
+    )`);
   }).immediate();
   return db;
 }
