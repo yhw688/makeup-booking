@@ -68,3 +68,14 @@ export function filters(query: unknown) {
   if (!result.success) fail("Invalid status.");
   return result.data;
 }
+export function parseMove(body: unknown) {
+  const result = z
+    .object({
+      date: z.string().refine(validDate),
+      starts_at: z.string().datetime(),
+      revision: z.number().int().nonnegative(),
+    })
+    .safeParse(body);
+  if (!result.success) fail("Provide a date, UTC start and current revision.");
+  return result.data;
+}

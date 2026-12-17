@@ -14,6 +14,9 @@ Each checkpoint requires targeted local checks. Use synthetic data, fake deliver
 
 ## Checkpoint after phase 3
 
-Phases 1–3 verified locally. Phase 2 is incremental. Domain logic, HTTP validation and PostgreSQL connection management are strict TypeScript. Express glue, SQLite, session and job modules remain JavaScript. Phase 3 supports cancellation followed by a new request. No atomic rescheduling API was added. Production stays on SQLite. Remote CI and production migration are unverified. Phases 4–7 deferred at the owner's request.
+- [x] Compile all runtime modules and the importer in strict mode. Split configuration, middleware, repositories and calendar transitions.
+- [x] Exercise the same booking, session, worker and retry cases on SQLite and PostgreSQL.
+- [x] Protect admin rescheduling against concurrent edits and roll back failed notification replacement.
+- [x] Verify import fields, sequence high-water marks and invalid local dates.
 
-Local verification includes 50 Node tests with PostgreSQL enabled, one Chrome workflow, seed and migration rehearsal, type checks and [performance results](PERFORMANCE_REPORT.md). Next planned checkpoint is isolated application containerization.
+Production stays on SQLite. No production cutover or real email verification. Phases 4–7 are deferred. See [measurements](PERFORMANCE_REPORT.md) and check the latest pull request workflow for remote validation.

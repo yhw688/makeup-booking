@@ -6,14 +6,14 @@ Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and S
 
 ## Architecture
 
-- `server.js`: environment loading, database connection, HTTP startup and graceful shutdown.
-- `lib/app.js`: HTTP security, authentication and validated public/admin APIs. Factory accepts an isolated database, clock and mail transport for tests.
-- `db/database.js`: transactional, versioned additive migration; WAL, foreign keys and a 5-second busy timeout.
-- `lib/scheduling.js`: New York timezone conversion, slot generation and interval validation.
-- `lib/session-store.js`: persistent database sessions; no browser token storage.
-- `lib/jobs.js`: durable email outbox, transaction-based claims, leases and retry state.
-- `utils/mailer.js`: escaped branded HTML/plain-text templates and SendGrid v3 HTTP transport with a 10-second timeout.
-- `worker.js`: standalone processor using the same PostgreSQL database or SQLite file. `scripts/trigger-jobs.js`: Render scheduler invoking the web service's protected processor.
+- `src/server.ts`: environment loading, database connection, HTTP startup and graceful shutdown.
+- `src/app.ts`: HTTP security, authentication and validated public/admin APIs. Factory accepts an isolated database, clock and mail transport for tests.
+- `src/database.ts`: transactional, versioned additive migration; WAL, foreign keys and a 5-second busy timeout.
+- `src/scheduling.ts`: New York timezone conversion, slot generation and interval validation.
+- `src/session-store.ts`: persistent database sessions; no browser token storage.
+- `src/jobs.ts`: durable email outbox, transaction-based claims, leases and retry state.
+- `src/mailer.ts`: escaped branded HTML/plain-text templates and SendGrid v3 HTTP transport with a 10-second timeout.
+- `src/worker.ts`: standalone processor using the same PostgreSQL database or SQLite file. `scripts/trigger-jobs.js`: Render scheduler invoking the web service's protected processor.
 - `public/booking.js`, `public/admin.*`: customer slot selection and responsive administration.
 
 SQLite is for one small-business web instance on a persistent local disk. Horizontal scaling and independently hosted database workers need a shared database architecture such as Postgres; do not give each instance a separate SQLite copy.
@@ -72,7 +72,7 @@ Production requires authentication, HTTPS origin, DB path, worker secret and ema
 1. `GET /api/auth/session` creates a CSRF token in the server session and returns `{authenticated, csrfToken}`.
 2. `POST /api/auth/login` takes `{username,password}` and the `X-CSRF-Token` header. Successful login rotates the session ID and token.
 3. Send the returned CSRF token with every cookie-authenticated state-changing request, including logout.
-4. `POST /api/auth/logout` destroys the SQLite session and clears the cookie.
+4. `POST /api/auth/logout` destroys the database session and clears the cookie.
 
 Sessions expire absolutely after eight hours. Cookies are HttpOnly, SameSite Strict, and Secure in production; local HTTP development needs Secure disabled. No JWT or credential is stored in localStorage. Session payloads contain no password. Login is limited to 10 requests per 15 minutes per IP; booking to 10 per hour; availability to 120 per minute. Limits are per process and reset on restart, suitable for the single-instance deployment. TLS/proxy IP handling must be configured correctly.
 
@@ -94,6 +94,7 @@ All JSON responses include `success` except health. Failure responses include a 
 | POST   | `/api/appointments`                               | Public validated booking request                                          |
 | GET    | `/api/appointments`                               | Admin list; optional `status=pending\|confirmed\|cancelled`, `upcoming=1` |
 | GET    | `/api/appointments/:id`                           | Admin details                                                             |
+| PATCH  | `/api/appointments/:id/reschedule`                | Admin + CSRF, [date, starts_at and revision](docs/API_DOCUMENTATION.md) |
 | PATCH  | `/api/appointments/:id/status`                    | Admin + CSRF; `{status:"confirmed"}` or `{status:"cancelled"}`            |
 | GET    | `/api/admin/availability`                         | Admin windows and settings                                                |
 | PUT    | `/api/admin/availability/:date`                   | Admin + CSRF; `{start_time:"09:00",end_time:"17:00",blocked:false}`       |
@@ -122,7 +123,7 @@ Business timezone is **America/New_York**, regardless of server timezone. Admin 
 
 Duration is 15–480 minutes (default 90); buffer 0–120 minutes (default 15). The last appointment must finish within the configured window. Buffer can extend beyond closing. Slots start at opening and advance by duration + buffer. All services currently share these settings. Past starts are rejected. Changing settings or blocking a date does not move/cancel existing confirmed appointments; pending requests are revalidated at confirmation using current settings.
 
-Pending requests **do not reserve slots**. Multiple customers may request the same time; only one overlapping request can be confirmed. Submission, confirmation and email-job creation run inside `BEGIN IMMEDIATE` transactions. Confirmation checks current availability and every confirmed interval, including saved buffers, excluding itself. A conflict rolls back all changes with 409. Cancellation releases the reservation. Allowed transitions are pending → confirmed/cancelled and confirmed → cancelled; repeat identical status is idempotent. Cancelled appointments cannot reopen.
+Pending requests **do not reserve slots**. Multiple customers may request the same time; only one overlapping request can be confirmed. Submission, confirmation and email-job creation run inside SQLite `BEGIN IMMEDIATE` or a PostgreSQL transaction holding the studio advisory lock. Confirmation checks current availability and every confirmed interval, including saved buffers, excluding itself. A conflict rolls back all changes with 409. Cancellation releases the reservation. Allowed transitions are pending → confirmed/cancelled and confirmed → cancelled; repeat identical status is idempotent. Cancelled appointments cannot reopen.
 
 Legacy `date` values retain their exact meaning and remain untouched. Old records gain **NULL** `starts_at`, `ends_at` and `buffer_minutes`; no midnight conversion or inferred time is performed. Legacy pending records can be assigned a returned slot explicitly in the admin detail view before confirmation. Legacy confirmed date-only records conservatively block their entire date and receive no timed reminder. Contact the customer and agree on a time before cancelling/replacing such a confirmed record; automatic time assignment is intentionally unavailable.
 
@@ -143,7 +144,7 @@ Existing `created_at` strings remain in their original SQLite UTC format; new sc
 
 Request submission enqueues a customer receipt and artist alert atomically. Confirmation enqueues confirmation and a reminder due at `starts_at - 24h`. A confirmation less than 24 hours before start schedules an immediate reminder. Cancellation cancels unsent reminders/obsolete confirmations and enqueues a cancellation email. All templates escape user content and include plain text.
 
-A processor claims each due job inside an immediate transaction, records a unique claim token and a two-minute lease, then calls SendGrid outside the transaction. It records success only if it still owns that claim. A restart recovers expired leases. Temporary failures, network errors and 429 responses retry after 1, 2, 4, 8 and 16 minutes, with at most five delivery attempts. Other 4xx errors fail immediately. Exhausted jobs remain visible for operator investigation. Each run processes up to 50 jobs with a 30-second admission budget (an in-flight send can add up to 10 seconds).
+A processor claims each due job inside a short database transaction, records a unique claim token and a two-minute lease, then calls SendGrid outside the transaction. It records success only if it still owns that claim. A restart recovers expired leases. Temporary failures, network errors and 429 responses retry after 1, 2, 4, 8 and 16 minutes, with at most five delivery attempts. Other 4xx errors fail immediately. Exhausted jobs remain visible for operator investigation. Each run processes up to 50 jobs with a 30-second admission budget (an in-flight send can add up to 10 seconds).
 
 Confirmed appointment revisions plus unique job keys prevent duplicate scheduling. Repeated normal worker execution does not resend completed jobs; overlapping workers cannot claim the same unexpired job. **SendGrid has no transactional exactly-once delivery with SQLite**: a crash after provider acceptance but before marking sent can cause a duplicate on lease recovery. `custom_args.job_key` aids investigation; it is not a provider idempotency guarantee. Cancellation cannot recall an already in-flight send. `sent` means accepted (202), not inbox delivery. Webhook bounce tracking is outside this change.
 
@@ -158,7 +159,7 @@ Reference configuration is `render.yaml`, with automatic deployments disabled. I
 3. Transfer a verified SQLite backup to `/var/data/bookings.db` using secure operator access, with correct ownership. Keep the old database untouched until validation. Setting a new empty DB_PATH without moving the data would hide existing appointments.
 4. Set the variables above; use the exact public HTTPS origin, `TRUST_PROXY=1` behind Render, and a verified sender. Keep production auto-deploy off. Build `npm ci --omit=dev`, start `npm start`, health check `/api/health`.
 5. Startup applies the additive migration on the mounted disk. Do not run migration in a pre-deploy job with a different ephemeral filesystem. Verify record counts privately, health, admin login, legacy dates and availability before reopening booking writes.
-6. Configure a Render cron service to run `node scripts/trigger-jobs.js` every minute (`* * * * *`), with the web service's `APP_ORIGIN` and the same `WORKER_SECRET`. Its HTTP request invokes processing where the SQLite disk is mounted. Do **not** run `worker.js` against a cron-local database.
+6. Configure a Render cron service to run `node scripts/trigger-jobs.js` every minute (`* * * * *`), with the web service's `APP_ORIGIN` and the same `WORKER_SECRET`. Its HTTP request invokes processing where the SQLite disk is mounted. Do **not** run `src/worker.ts` against a cron-local database.
 7. Exercise email and cancellation with an operator-owned test address before relying on reminders. Alert on failed cron runs, no heartbeat for several minutes, pending backlog and failed jobs. Keep both services' automatic deployment disabled.
 
 Render persistent disks belong to one service; cron jobs cannot mount/access them. A separate Render background worker cannot share the web service disk. That is why the scheduled trigger uses authenticated HTTPS. Outside Render, `npm run worker` or `npm run worker:once` works only with the same local filesystem database. A standalone timer is not the production reliability mechanism.

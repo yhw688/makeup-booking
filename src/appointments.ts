@@ -1,5 +1,5 @@
 import { Connection, Store, atomic, sql, resolve } from "./store";
-import { bookingIntent, parseStatus } from "./requests";
+import { bookingIntent, parseStatus, parseMove } from "./requests";
 import { fail, Appointment } from "./domain";
 import { requireSlot } from "./scheduling";
 import { enqueue, cancelJobs } from "./jobs";
@@ -127,5 +127,43 @@ export function changeStatus(
       ).run(slot.starts_at, slot.ends_at, slot.buffer_minutes, id);
     }
     return yield* transition(tx, id, status, now);
+  });
+}
+
+export function reschedule(
+  db: Store,
+  now: () => number,
+  id: number,
+  body: unknown,
+) {
+  const move = parseMove(body);
+  return atomic(db, function* (tx) {
+    const a = yield* find(tx, id);
+    if (
+      a.status !== "confirmed" ||
+      a.starts_at === null ||
+      a.starts_at <= now()
+    )
+      fail("Only future timed confirmations can be moved.", 409);
+    if (a.revision !== move.revision)
+      fail("Appointment changed. Refresh before moving.", 409);
+    if (
+      a.date === move.date &&
+      new Date(a.starts_at).toISOString() === move.starts_at
+    )
+      return a;
+    const slot = yield* requireSlot(
+      tx,
+      move.date,
+      a.service,
+      move.starts_at,
+      now(),
+      id,
+    );
+    yield sql(
+      tx,
+      "UPDATE appointments SET date=?,starts_at=?,ends_at=?,buffer_minutes=? WHERE id=?",
+    ).run(move.date, slot.starts_at, slot.ends_at, slot.buffer_minutes, id);
+    return yield* transition(tx, id, "confirmed", now);
   });
 }

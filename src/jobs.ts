@@ -59,11 +59,10 @@ export async function processJobs(db: Store, send: Send, now = Date.now) {
     ).get(job.appointment_id);
     if (
       !a ||
+      ((job.kind === "confirmed" || job.kind === "reminder") &&
+        (a.status !== "confirmed" || a.revision !== job.revision)) ||
       (job.kind === "reminder" &&
-        (a.status !== "confirmed" ||
-          a.revision !== job.revision ||
-          a.starts_at === null ||
-          a.starts_at <= now()))
+        (a.starts_at === null || a.starts_at <= now()))
     ) {
       await sql(
         db,

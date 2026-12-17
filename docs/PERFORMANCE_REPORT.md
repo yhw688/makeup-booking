@@ -19,3 +19,7 @@ Follow [database setup](DATABASE_DESIGN.md) and run `npm run db:plans`. The scri
 | Bitmap heap scan with GiST | 0.037 | 0.020, 0.018, 0.018 |
 
 The index reduces work for a narrow interval. These are warm database execution times excluding network and planning. Index construction warms pages and adds storage and write costs. Small calendars may favor sequential scans. The sample is synthetic and far larger than this studio's actual volume. No production or distributed load claims follow.
+
+## Follow-up after strict runtime migration
+
+The same PostgreSQL plan script returned two candidates in both cases. After warm-up, sequential scans took 3.614, 3.465 and 3.682 ms. Indexed bitmap heap scans took 0.020, 0.025 and 0.018 ms. The HTTP numbers above describe the earlier phase 3 checkpoint.

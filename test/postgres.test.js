@@ -99,7 +99,7 @@ test(
       "INSERT INTO appointments(id,name,email,date,service) VALUES(9,'Fixture','a@example.invalid','2030-01-01','event'); INSERT INTO email_jobs(appointment_id,kind,revision,due_at) VALUES(9,'artist',0,1)",
     );
     src.close();
-    const { transfer } = require("../scripts/database");
+    const { transfer } = require("../dist/import");
     assert.equal((await transfer(db, file)).email_jobs, 1);
     assert.equal(
       (await db.pool.query("SELECT * FROM appointments")).rowCount,
@@ -115,5 +115,38 @@ test(
       10,
     );
     await assert.rejects(transfer(db, file, true));
+  },
+);
+test(
+  "import rejects mismatched local dates atomically and preserves deleted high IDs",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const { db, cleanup } = await fixture();
+    t.after(cleanup);
+    const fs = require("node:fs"),
+      path = require("node:path");
+    const dir = fs.mkdtempSync(
+      path.join(require("node:os").tmpdir(), "studio-sequence-"),
+    );
+    t.after(() => fs.rmSync(dir, { recursive: true }));
+    const file = path.join(dir, "test.db");
+    const source = require("../dist/database").openDatabase(file);
+    t.after(() => source.close());
+    source.exec(
+      "INSERT INTO appointments(id,name,email,date,service,starts_at,ends_at,buffer_minutes) VALUES(40,'Fixture','fixture@example.invalid','2030-06-10','event',1,5000000,15)",
+    );
+    const { transfer } = require("../dist/import");
+    await assert.rejects(transfer(db, file, true), /Invalid appointment time/);
+    assert.equal((await db.pool.query("SELECT * FROM settings")).rowCount, 1);
+    source.exec("DELETE FROM appointments");
+    await transfer(db, file, true);
+    assert.equal(
+      (
+        await db.pool.query(
+          "INSERT INTO appointments(name,email,date,service) VALUES('Fixture','f@example.invalid','2030-01-01','event') RETURNING id",
+        )
+      ).rows[0].id,
+      41,
+    );
   },
 );

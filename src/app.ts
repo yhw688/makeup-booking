@@ -20,7 +20,7 @@ import { processJobs } from "./jobs";
 import { deliver, Send } from "./mailer";
 import { guards, errors, wrap } from "./http";
 import { validate } from "./config";
-import { submit, changeStatus } from "./appointments";
+import { submit, changeStatus, reschedule } from "./appointments";
 export function createApp({
   db,
   config = process.env,
@@ -241,6 +241,15 @@ export function createApp({
       const a = await repo.detail(db, Number(req.params.id));
       if (!a) fail("Appointment not found.", 404);
       res.json({ success: true, data: a });
+    }),
+  );
+  app.patch(
+    "/api/appointments/:id/reschedule",
+    auth,
+    csrf,
+    wrap(async (req, res) => {
+      const data = await reschedule(db, now, Number(req.params.id), req.body);
+      res.json({ success: true, data });
     }),
   );
   app.patch(

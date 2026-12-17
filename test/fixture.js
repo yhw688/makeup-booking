@@ -20,7 +20,7 @@ async function fixture() {
   };
   try {
     await db.migrate();
-    return { db, cleanup };
+    return { db, cleanup, reopen: () => postgres(url.href) };
   } catch (e) {
     await cleanup();
     throw e;
