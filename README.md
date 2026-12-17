@@ -1,5 +1,7 @@
 # OrlandoYHMakeup — Appointment studio
 
+Development uses [PostgreSQL 16](docs/DATABASE_DESIGN.md). Production stays on SQLite. Build TypeScript before starting the server, worker or standalone scripts. See [architecture](docs/ARCHITECTURE.md), [upgrade checklist](docs/UPGRADE_PLAN.md) and [local measurements](docs/PERFORMANCE_REPORT.md).
+
 Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and SendGrid. One administrator manages booking requests, time windows, confirmations and cancellations at `/admin.html`. Customers continue using the original public website.
 
 ## Architecture
@@ -8,10 +10,10 @@ Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and S
 - `lib/app.js`: HTTP security, authentication and validated public/admin APIs. Factory accepts an isolated database, clock and mail transport for tests.
 - `db/database.js`: transactional, versioned additive migration; WAL, foreign keys and a 5-second busy timeout.
 - `lib/scheduling.js`: New York timezone conversion, slot generation and interval validation.
-- `lib/session-store.js`: persistent SQLite sessions; no browser token storage.
+- `lib/session-store.js`: persistent database sessions; no browser token storage.
 - `lib/jobs.js`: durable email outbox, transaction-based claims, leases and retry state.
 - `utils/mailer.js`: escaped branded HTML/plain-text templates and SendGrid v3 HTTP transport with a 10-second timeout.
-- `worker.js`: standalone processor for a **shared filesystem**. `scripts/trigger-jobs.js`: Render scheduler invoking the web service's protected processor.
+- `worker.js`: standalone processor using the same PostgreSQL database or SQLite file. `scripts/trigger-jobs.js`: Render scheduler invoking the web service's protected processor.
 - `public/booking.js`, `public/admin.*`: customer slot selection and responsive administration.
 
 SQLite is for one small-business web instance on a persistent local disk. Horizontal scaling and independently hosted database workers need a shared database architecture such as Postgres; do not give each instance a separate SQLite copy.
@@ -22,6 +24,7 @@ Use Node 22 or 24. Node 24 is the deployment reference.
 
 ```sh
 npm ci
+npm run build
 cp .env.example .env
 ```
 
@@ -184,6 +187,7 @@ Existing public Git history, forks and caches can still contain the old files. R
 
 ```sh
 npm ci
+npm run build
 npm test
 npx playwright install chromium
 npm run test:e2e

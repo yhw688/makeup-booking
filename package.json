@@ -10,16 +10,20 @@
     "worker": "node worker.js",
     "worker:once": "node worker.js --once",
     "test:e2e": "playwright test",
-    "format:check": "prettier --check lib db/database.js utils server.js worker.js scripts public/admin.* public/booking.js test playwright.config.js",
+    "format:check": "prettier --check src lib db/*.js utils server.js worker.js scripts public/admin.* public/booking.js test playwright.config.js",
     "security:check": "node scripts/security-check.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "predev": "npm run build",
-    "pretest:e2e": "npm run build"
+    "pretest:e2e": "npm run build",
+    "db:migrate": "node scripts/database.js migrate",
+    "db:seed": "node scripts/database.js seed",
+    "db:import": "node scripts/database.js import",
+    "db:plans": "node scripts/plans.js",
+    "start:prod": "NODE_ENV=production node server.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1192.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^12.11.1",
     "dotenv": "^16.4.1",
@@ -29,7 +33,6 @@
     "helmet": "^8.3.0",
     "luxon": "^3.7.2",
     "pg": "^8.23.1",
-    "redis": "^6.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

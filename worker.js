@@ -1,8 +1,8 @@
 require("dotenv").config();
-const { openDatabase } = require("./db/database");
+const { connect } = require("./db/store");
 const { processJobs } = require("./lib/jobs");
 const { deliver } = require("./utils/mailer");
-const db = openDatabase(process.env.DB_PATH || "./db/bookings.db");
+const db = connect();
 let stopped = false;
 process.on("SIGTERM", () => {
   stopped = true;
