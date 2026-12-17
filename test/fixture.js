@@ -3,7 +3,7 @@ const { randomBytes } = require("node:crypto");
 async function fixture() {
   const url = new URL(process.env.TEST_DATABASE_URL);
   if (
-    !["localhost", "127.0.0.1", "postgres"].includes(url.hostname) ||
+    !["localhost", "127.0.0.1", "postgres", "test-db"].includes(url.hostname) ||
     url.pathname != "/booking_test" ||
     url.search
   )

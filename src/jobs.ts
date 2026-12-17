@@ -19,7 +19,12 @@ export function cancelJobs(db: Connection, id: number) {
     "UPDATE email_jobs SET state='cancelled',token=NULL WHERE appointment_id=? AND kind IN ('confirmed','reminder') AND state IN ('queued','processing')",
   ).run(id);
 }
-export async function processJobs(db: Store, send: Send, now = Date.now) {
+export async function processJobs(
+  db: Store,
+  send: Send,
+  now = Date.now,
+  shouldStop = () => false,
+) {
   const time = now();
   await sql(
     db,
@@ -35,7 +40,7 @@ export async function processJobs(db: Store, send: Send, now = Date.now) {
     "UPDATE email_jobs SET state='cancelled',token=NULL WHERE kind='reminder' AND state IN ('queued','processing') AND appointment_id IN (SELECT id FROM appointments WHERE status<>'confirmed' OR starts_at<=? OR starts_at IS NULL)",
   ).run(time);
   const deadline = Date.now() + 30000;
-  for (let n = 0; n < 50 && Date.now() < deadline; n++) {
+  for (let n = 0; !shouldStop() && n < 50 && Date.now() < deadline; n++) {
     const job = await atomic(db, function* (db) {
       const row = yield* resolve(
         sql<EmailJob>(

@@ -279,6 +279,15 @@ export function createApp({
       res.json({ success: true });
     }),
   );
+  app.get("/api/ready", async (_req, res) => {
+    try {
+      const row = await sql(db, "SELECT id FROM settings WHERE id=1").get();
+      if (!row) throw Error("Missing settings");
+      res.json({ status: "ready" });
+    } catch {
+      res.status(503).json({ status: "unavailable" });
+    }
+  });
   app.get("/api/health", async (req, res) => {
     try {
       await sql(db, "SELECT 1").get();

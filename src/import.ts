@@ -1,3 +1,4 @@
+import { localMode } from "./local";
 import "dotenv/config";
 import { postgres } from "./postgres";
 import Database from "better-sqlite3";
@@ -170,7 +171,8 @@ async function main() {
   const url = new URL(process.env.DATABASE_URL ?? "");
   if (
     process.env.NODE_ENV === "production" ||
-    !["localhost", "127.0.0.1"].includes(url.hostname) ||
+    (!["localhost", "127.0.0.1"].includes(url.hostname) &&
+      !localMode(process.env)) ||
     url.pathname != "/booking_dev" ||
     url.search
   )
@@ -185,6 +187,7 @@ async function main() {
       );
     else if (action === "import") {
       if (
+        localMode(process.env) ||
         !file ||
         process.argv.length > 5 ||
         (flag && flag !== "--apply" && flag !== "--dry-run")
