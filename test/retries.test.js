@@ -69,3 +69,18 @@ test("invalid attempts do not consume a key and distinct customers may request t
   assert.notEqual(first.body.data.id, second.body.data.id);
   await post().expect(201);
 });
+
+test("second outbox failure rolls back receipt, booking and first job", async (t) => {
+  const { db, post } = fixture(t),
+    key = randomUUID();
+  db.exec(
+    "CREATE TRIGGER fail_artist BEFORE INSERT ON email_jobs WHEN NEW.kind='artist' BEGIN SELECT RAISE(ABORT,'injected'); END",
+  );
+  await post(key).expect(500);
+  for (const table of ["appointments", "booking_requests", "email_jobs"])
+    assert.equal(db.prepare("SELECT count(*) n FROM " + table).get().n, 0);
+  db.exec("DROP TRIGGER fail_artist");
+  await post(key).expect(201);
+  await post(key).expect("Idempotency-Replayed", "true").expect(201);
+  assert.equal(db.prepare("SELECT count(*) n FROM email_jobs").get().n, 2);
+});
