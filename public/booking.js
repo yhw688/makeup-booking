@@ -43,6 +43,7 @@ async function loadSlots() {
 }
 dateInput.addEventListener("change", loadSlots);
 serviceInput.addEventListener("change", loadSlots);
+let pendingSubmission;
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = document.getElementById("submit-btn"),
@@ -58,13 +59,25 @@ form.addEventListener("submit", async (e) => {
   button.textContent = "Sending…";
   try {
     const payload = Object.fromEntries(new FormData(form));
+    const body = JSON.stringify(payload);
+    if (pendingSubmission?.body !== body)
+      pendingSubmission = {
+        body,
+        key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join(""),
+      };
     const res = await fetch("/api/appointments", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": pendingSubmission.key,
+      },
+      body,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message);
+    pendingSubmission = undefined;
     form.reset();
     await loadSlots();
     success.style.display = "block";

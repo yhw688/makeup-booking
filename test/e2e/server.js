@@ -1,7 +1,7 @@
 const bcrypt = require("bcrypt");
 const { DateTime } = require("luxon");
-const { openDatabase } = require("../../db/database");
-const { createApp } = require("../../lib/app");
+const { openDatabase } = require("../../dist/database");
+const { createApp } = require("../../dist/app");
 const db = openDatabase(":memory:");
 const date = DateTime.now()
   .setZone("America/New_York")

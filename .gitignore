@@ -20,3 +20,4 @@ db/bookings.json
 *.MP4
 test-results/
 playwright-report/
+dist/

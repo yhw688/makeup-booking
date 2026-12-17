@@ -1,12 +1,18 @@
-const { DateTime } = require("luxon");
-const { ZONE } = require("../lib/scheduling");
-const escapeHtml = (value) =>
+import { DateTime } from "luxon";
+import { ZONE, Appointment, EmailJob } from "./domain";
+type Kind = EmailJob["kind"];
+export type Send = (
+  kind: Kind,
+  appointment: Appointment,
+  key: string,
+) => Promise<void>;
+export const escapeHtml = (value: unknown) =>
   String(value ?? "").replace(
     /[&<>"']/g,
     (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
         c
-      ],
+      ]!,
   );
 const titles = {
   received: "Booking Request Received",
@@ -15,7 +21,7 @@ const titles = {
   cancelled: "Appointment Cancelled",
   reminder: "Your Appointment Is Tomorrow",
 };
-function template(kind, a) {
+export function template(kind: Kind, a: Appointment) {
   const when =
     a.starts_at == null
       ? `${a.date} (time to be arranged)`
@@ -37,7 +43,12 @@ function template(kind, a) {
     html: `<div style="background:#faf6f3;padding:32px;color:#2b2b2b;font-family:Georgia,serif"><div style="max-width:560px;margin:auto;background:white;border-radius:16px;overflow:hidden"><header style="background:#c8a898;padding:24px;color:white"><h1>Yihan Makeup</h1><p>Orlando · Bridal &amp; Event Makeup</p></header><main style="padding:28px"><h2>${escapeHtml(titles[kind])}</h2><p>Hi ${escapeHtml(a.name)},</p><p>${escapeHtml(a.service)}<br>${escapeHtml(when)}</p><p>${escapeHtml(a.message)}</p><p>${copy}</p><p>— Yihan · OrlandoYHMakeup</p></main></div></div>`,
   };
 }
-async function deliver(kind, appointment, key, options = {}) {
+export async function deliver(
+  kind: Kind,
+  appointment: Appointment,
+  key: string,
+  options: { config?: NodeJS.ProcessEnv; request?: typeof fetch } = {},
+) {
   const config = options.config || process.env;
   const request = options.request || fetch;
   if (!config.SENDGRID_API_KEY || !config.FROM_EMAIL)
@@ -80,4 +91,3 @@ async function deliver(kind, appointment, key, options = {}) {
       code: response.status,
     });
 }
-module.exports = { deliver, template, escapeHtml };
