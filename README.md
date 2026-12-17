@@ -1,6 +1,51 @@
-# OrlandoYHMakeup — Appointment studio
+# OrlandoYHMakeup · Makeup Appointment Platform
 
-Existing HTML/CSS/vanilla JavaScript branding with Express, better-sqlite3 and SendGrid. One administrator manages booking requests, time windows, confirmations and cancellations at `/admin.html`. Customers continue using the original public website.
+I built this platform for my independent makeup business in Orlando. Clients choose a service and request a time online. I review requests, manage availability, and confirm appointments from one dashboard.
+
+**50+ appointments per year** · Based on my experience running the studio, average booking time fell from **15 minutes to under 2 minutes**.
+
+[Run the main branch](#local-setup-and-administrator-credentials) · [Explore the upgrade](#engineering-upgrade) · [API](#api) · [Tests](#validation-and-ci) · [Security](#previously-committed-customer-data-and-secrets)
+
+## How booking works
+
+1. **Request.** Clients choose an available time in the Orlando time zone. Multiple clients can request the same slot while the artist reviews it.
+2. **Confirm.** The server rechecks availability, service duration, and cleanup time inside a database transaction. Only one overlapping request can be confirmed.
+3. **Notify.** The transaction also records email jobs. A worker sends confirmations and reminders, retries temporary failures, and recovers interrupted jobs.
+
+## Which version should I explore?
+
+| | Current application on `main` | Development upgrade in [PR #7](https://github.com/yhw688/makeup-booking/pull/7) |
+| --- | --- | --- |
+| Backend | Node.js, JavaScript, Express | Node.js, strict TypeScript, Express, Zod |
+| Storage | SQLite on persistent disk | PostgreSQL 16 for development, SQLite compatibility retained |
+| Availability | Direct database reads | Optional Redis cache with database-backed invalidation |
+| Local setup | [Node.js setup](#local-setup-and-administrator-credentials) | [Docker Compose demo](https://github.com/yhw688/makeup-booking/blob/codex/platform-upgrade/docs/DOCKER_SETUP.md) |
+
+Both versions use HTML, CSS, and browser JavaScript. The admin dashboard uses server-side sessions, bcrypt, and CSRF protection.
+
+## Engineering upgrade
+
+The [development branch](https://github.com/yhw688/makeup-booking/tree/codex/platform-upgrade) adds retry-safe submissions, atomic rescheduling, and PostgreSQL constraints that prevent overlapping confirmations. These changes are under review. Production still uses SQLite.
+
+```mermaid
+flowchart LR
+    Customer[Customer website] --> API[TypeScript and Express]
+    Admin[Admin dashboard] --> API
+    API -->|Bookings and sessions| DB[(PostgreSQL)]
+    API -->|Availability only| Cache[(Redis)]
+    Worker[Background worker] -->|Claim and update jobs| DB
+    Worker --> Mail[Simulated email]
+```
+
+The diagram shows the local Docker setup. If Redis goes offline, availability queries fall back to PostgreSQL. Booking and confirmation always check the database directly.
+
+**Verification.** The upgrade passed 103 backend tests and one Playwright browser workflow. [GitHub Actions results](https://github.com/yhw688/makeup-booking/actions/runs/50139367954) · [Architecture and trade-offs](https://github.com/yhw688/makeup-booking/blob/codex/platform-upgrade/docs/ARCHITECTURE.md)
+
+**Local benchmark.** With 10 concurrent clients repeatedly checking the same date and service, median throughput rose from 920 to 2,058 requests per second with Redis. Median latency fell from 8.77 to 3.61 ms. These measurements describe a warm cache under synthetic traffic. [See the full results and limitations](https://github.com/yhw688/makeup-booking/blob/codex/platform-upgrade/docs/PERFORMANCE_REPORT.md).
+
+## Main branch guide
+
+The rest of this page covers the JavaScript and SQLite application on `main`. Start with [local setup](#local-setup-and-administrator-credentials) or jump to [scheduling rules](#scheduling-rules-and-legacy-records), [email processing](#durable-email-processing), or [backup and recovery](#backup-restore-and-rollback).
 
 ## Architecture
 
