@@ -199,3 +199,11 @@ GitHub Actions runs on PRs and pushes to main, on Node 22 and 24. It installs th
 ## Remaining limits
 
 One administrator, one availability window per date, one shared service duration, no self-service customer cancellation/rescheduling, no MFA/password recovery, no queue retry UI, no delivery webhook, and no distributed rate limiter. The admin list is appropriate for a small business, without pagination. Email transport and Render provisioning must be verified in the owner's environment; mocked tests cannot demonstrate live provider delivery. See the reminder section for crash-window duplicate and cancellation-in-flight limits.
+
+## Retry-safe appointment requests
+
+POST /api/appointments accepts an optional Idempotency-Key (16–128 ASCII letters, digits, underscores or hyphens). Generate a fresh random key per intended request. The booking page reuses it for unchanged retries on the same page until success. Refreshing or changing the submission can start another request. Unkeyed clients keep the old behavior.
+
+The SQLite write transaction records a hashed key and payload fingerprint with the appointment and both notification jobs. A matching retry returns the original 201 receipt with Idempotency-Replayed: true, even if the appointment has since changed. This is not a live status lookup. Changed valid payloads with the same key return 409. Failed writes roll back together. Keys live as long as their appointment. Rate limits still apply. Different customers can request the same slot pending review.
+
+Run `node --test test/retries.test.js` for booking retry cases. Run `node scripts/benchmark-availability.js` for a local HTTP smoke benchmark (5 warmups, 100 reads, concurrency 10, in-memory SQLite, one empty schedule). It checks responses and reports median, p95 and throughput. Do not extrapolate these figures to production or booking writes.
