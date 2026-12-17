@@ -28,7 +28,7 @@ const booking = z.object({
     .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
   date: z.string().refine(validDate),
   service: z.string().refine((s) => SERVICES.includes(s)),
-  starts_at: z.string().optional(),
+  starts_at: z.string(),
   message: z.string().max(2000).default(""),
 });
 export function parseBooking(input: unknown) {

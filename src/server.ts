@@ -1,6 +1,6 @@
 require("dotenv").config();
-const { connect } = require("./db/store");
-const { createApp } = require("./lib/app");
+import { connect } from "./store";
+import { createApp } from "./app";
 const db = connect();
 const app = createApp({ db });
 const server = app.listen(process.env.PORT || 3000, () =>

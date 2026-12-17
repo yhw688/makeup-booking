@@ -2,8 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const request = require("supertest");
-const { openDatabase } = require("../db/database");
-const { createApp } = require("../lib/app");
+const { openDatabase } = require("../dist/database");
+const { createApp } = require("../dist/app");
 
 function fixture(t) {
   const db = openDatabase(":memory:");

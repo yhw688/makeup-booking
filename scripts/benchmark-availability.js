@@ -2,8 +2,8 @@
 const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const assert = require("node:assert/strict");
-const { openDatabase } = require("../db/database");
-const { createApp } = require("../lib/app");
+const { openDatabase } = require("../dist/database");
+const { createApp } = require("../dist/app");
 
 async function run() {
   const db = openDatabase(":memory:");

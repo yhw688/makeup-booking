@@ -1,7 +1,7 @@
 require("dotenv").config();
-const { connect } = require("./db/store");
-const { processJobs } = require("./lib/jobs");
-const { deliver } = require("./utils/mailer");
+import { connect } from "./store";
+import { processJobs } from "./jobs";
+import { deliver } from "./mailer";
 const db = connect();
 let stopped = false;
 process.on("SIGTERM", () => {

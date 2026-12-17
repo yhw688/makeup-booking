@@ -1,8 +1,7 @@
-const Database = require("better-sqlite3");
-const fs = require("node:fs");
-const path = require("node:path");
-
-function openDatabase(filename) {
+import Database from "better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+export function openDatabase(filename: string) {
   if (filename !== ":memory:")
     fs.mkdirSync(path.dirname(filename), { recursive: true });
   const db = new Database(filename);
@@ -18,7 +17,9 @@ function openDatabase(filename) {
     `);
     if (!db.prepare("SELECT 1 FROM schema_migrations WHERE version=1").get()) {
       const columns = new Set(
-        db.pragma("table_info(appointments)").map((c) => c.name),
+        (db.pragma("table_info(appointments)") as { name: string }[]).map(
+          (c) => c.name,
+        ),
       );
       for (const [name, type] of Object.entries({
         starts_at: "INTEGER",
@@ -52,4 +53,3 @@ function openDatabase(filename) {
   }).immediate();
   return db;
 }
-module.exports = { openDatabase };

@@ -6,7 +6,8 @@ const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export function bookingIntent(body: unknown, key?: string) {
   const request = parseBooking(body);
-  if (key === undefined) return request;
+  if (key === undefined)
+    return { ...request, keyHash: undefined, fingerprint: undefined };
   if (!/^[a-zA-Z0-9_-]{16,128}$/.test(key)) fail("Invalid Idempotency-Key.");
   const { name, email, date, service, starts_at, message } = request;
   // Preserve PR 6 field order for receipts issued before this migration.
@@ -46,4 +47,24 @@ export function parseStatus(body: unknown) {
     .safeParse(body);
   if (!result.success) fail("Choose confirmed or cancelled.");
   return result.data.status;
+}
+export function loginCredentials(body: unknown) {
+  const result = z
+    .object({
+      username: z.string(),
+      password: z.string().refine((p) => Buffer.byteLength(p) <= 72),
+    })
+    .safeParse(body);
+  if (!result.success) fail("Invalid credentials.", 401);
+  return result.data;
+}
+export function filters(query: unknown) {
+  const result = z
+    .object({
+      status: z.enum(["pending", "confirmed", "cancelled", ""]).optional(),
+      upcoming: z.string().optional(),
+    })
+    .safeParse(query);
+  if (!result.success) fail("Invalid status.");
+  return result.data;
 }

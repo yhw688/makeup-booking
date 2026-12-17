@@ -3,8 +3,8 @@ const test = require("node:test"),
 const { fixture } = require("./fixture");
 const { randomUUID } = require("node:crypto");
 const request = require("supertest");
-const { createApp } = require("../lib/app");
-const { processJobs } = require("../lib/jobs");
+const { createApp } = require("../dist/app");
+const { processJobs } = require("../dist/jobs");
 test(
   "PostgreSQL receipts, session, conflict, cancellation and leased jobs",
   { skip: !process.env.TEST_DATABASE_URL },
@@ -94,7 +94,7 @@ test(
     );
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const file = path.join(dir, "source.db");
-    const src = require("../db/database").openDatabase(file);
+    const src = require("../dist/database").openDatabase(file);
     src.exec(
       "INSERT INTO appointments(id,name,email,date,service) VALUES(9,'Fixture','a@example.invalid','2030-01-01','event'); INSERT INTO email_jobs(appointment_id,kind,revision,due_at) VALUES(9,'artist',0,1)",
     );

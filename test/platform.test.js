@@ -6,11 +6,11 @@ const path = require("node:path");
 const request = require("supertest");
 const bcrypt = require("bcrypt");
 const Database = require("better-sqlite3");
-const { openDatabase } = require("../db/database");
-const { createApp } = require("../lib/app");
-const { available, localInstant } = require("../lib/scheduling");
-const { processJobs, enqueue } = require("../lib/jobs");
-const { template, deliver } = require("../utils/mailer");
+const { openDatabase } = require("../dist/database");
+const { createApp } = require("../dist/app");
+const { available, localInstant } = require("../dist/scheduling");
+const { processJobs, enqueue } = require("../dist/jobs");
+const { template, deliver } = require("../dist/mailer");
 const hash = bcrypt.hashSync("a-test-password-123", 4);
 let db, app, agent, token, clock, tmp, sent;
 const config = {
@@ -641,8 +641,8 @@ test("simultaneous confirmations from independent server threads use SQLite lock
           eval: true,
           workerData: {
             file: path.join(tmp, "test.db"),
-            databaseModule: require.resolve("../db/database"),
-            appModule: require.resolve("../lib/app"),
+            databaseModule: require.resolve("../dist/database"),
+            appModule: require.resolve("../dist/app"),
             config,
             clock,
           },

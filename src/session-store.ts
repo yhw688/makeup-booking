@@ -1,14 +1,26 @@
-const { sql } = require("../db/store");
-const session = require("express-session");
-class DatabaseStore extends session.Store {
-  constructor(db, now = Date.now) {
-    super();
-    this.db = db;
-    this.now = now;
+import { sql, Store } from "./store";
+import session from "express-session";
+declare module "express-session" {
+  interface SessionData {
+    csrf?: string;
+    admin?: boolean;
+    expiresAt?: number;
   }
-  async get(sid, cb) {
+}
+type Done = (err?: unknown) => void;
+export default class DatabaseStore extends session.Store {
+  constructor(
+    private db: Store,
+    private now = Date.now,
+  ) {
+    super();
+  }
+  async get(
+    sid: string,
+    cb: (err: unknown, data?: session.SessionData | null) => void,
+  ) {
     try {
-      const row = await sql(
+      const row = await sql<{ data: string }>(
         this.db,
         "SELECT * FROM sessions WHERE sid=? AND expires_at>?",
       ).get(sid, this.now());
@@ -17,7 +29,7 @@ class DatabaseStore extends session.Store {
       cb(err);
     }
   }
-  async set(sid, data, cb = () => {}) {
+  async set(sid: string, data: session.SessionData, cb: Done = () => {}) {
     try {
       await sql(this.db, "DELETE FROM sessions WHERE expires_at<=?").run(
         this.now(),
@@ -28,14 +40,14 @@ class DatabaseStore extends session.Store {
       ).run(
         sid,
         JSON.stringify(data),
-        data.expiresAt || this.now() + data.cookie.originalMaxAge,
+        data.expiresAt || this.now() + (data.cookie.originalMaxAge ?? 28800000),
       );
       cb();
     } catch (err) {
       cb(err);
     }
   }
-  async destroy(sid, cb = () => {}) {
+  async destroy(sid: string, cb: Done = () => {}) {
     try {
       await sql(this.db, "DELETE FROM sessions WHERE sid=?").run(sid);
       cb();
@@ -44,4 +56,3 @@ class DatabaseStore extends session.Store {
     }
   }
 }
-module.exports = DatabaseStore;

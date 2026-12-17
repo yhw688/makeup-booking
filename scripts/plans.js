@@ -1,6 +1,6 @@
 const { fixture } = require("../test/fixture");
-const { sql } = require("../db/store");
-const { rangeQuery } = require("../lib/scheduling");
+const { sql } = require("../dist/store");
+const { rangeQuery } = require("../dist/scheduling");
 async function main() {
   const { db, cleanup } = await fixture();
   try {
