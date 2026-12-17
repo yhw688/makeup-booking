@@ -1,6 +1,6 @@
 # Local PostgreSQL and SQLite compatibility
 
-Use Node 24 and an existing Docker installation. These commands create a fresh, disposable development instance on loopback only. The example password is public and for this fixture only. Use a different port and name if occupied. Configure the admin and session fields per README and leave SendGrid blank.
+Use Node 24 and an existing Docker installation. These commands create a fresh, disposable development instance on loopback only. The example password is public and for this fixture only. Use a different port and name if occupied. Configure the admin and session fields using the [native setup guide](OPERATIONS.md) and leave SendGrid blank.
 
 ```sh
 npm ci
@@ -52,7 +52,7 @@ The pg pool caps each process at ten connections. A transaction owns one client 
 
 ## Import rehearsal and rollback
 
-Use only synthetic, offline SQLite snapshots on the upgraded schema. Stop writers and workers. Use the README online backup command on the isolated source, verify integrity and keep the original untouched. Save any existing development target with pg_dump before choosing a fresh target. Apply migrations without seed. Run against localhost booking_dev only.
+Use only synthetic, offline SQLite snapshots on the upgraded schema. Stop writers and workers. Use the [online backup command](OPERATIONS.md#backup-restore-and-rollback) on the isolated source, verify integrity and keep the original untouched. Save any existing development target with pg_dump before choosing a fresh target. Apply migrations without seed. Run against localhost booking_dev only.
 
 ```sh
 npm run db:import -- /absolute/path/synthetic-backup.db
@@ -66,3 +66,26 @@ The importer in src/import.ts uses a read-only source snapshot and compares ever
 ## Cache generation
 
 Migration 002 adds a singleton calendar_version row. Statement triggers change its UUID in the same transaction as a calendar edit, so rollbacks leave the old namespace valid. Refreshing a calendar cache after a PostgreSQL snapshot restore requires an empty dedicated cache or a new generation. Redis has no sessions, jobs or authoritative records. See [cache consistency](ARCHITECTURE.md#availability-cache).
+
+## Scheduling rules and legacy records
+
+Business timezone is **America/New_York**, regardless of server timezone. Admin windows use local dates and wall times; API booking choices use explicit ISO UTC instants. Luxon rejects nonexistent spring-forward times and ambiguous fall-back times. Appointments and buffers use elapsed minutes, even across DST transitions. One same-day window per date is supported; overnight windows and recurring weekly rules are not supported.
+
+Duration is 15–480 minutes (default 90); buffer 0–120 minutes (default 15). The last appointment must finish within the configured window. Buffer can extend beyond closing. Slots start at opening and advance by duration + buffer. All services currently share these settings. Past starts are rejected. Changing settings or blocking a date does not move/cancel existing confirmed appointments; pending requests are revalidated at confirmation using current settings.
+
+Pending requests **do not reserve slots**. Multiple customers may request the same time; only one overlapping request can be confirmed. Submission, confirmation and email-job creation run inside SQLite `BEGIN IMMEDIATE` or a PostgreSQL transaction holding the studio advisory lock. Confirmation checks current availability and every confirmed interval, including saved buffers, excluding itself. A conflict rolls back all changes with 409. Cancellation releases the reservation. Allowed transitions are pending → confirmed/cancelled and confirmed → cancelled; repeat identical status is idempotent. Cancelled appointments cannot reopen.
+
+Legacy `date` values retain their exact meaning and remain untouched. Old records gain **NULL** `starts_at`, `ends_at` and `buffer_minutes`; no midnight conversion or inferred time is performed. Legacy pending records can be assigned a returned slot explicitly in the admin detail view before confirmation. Legacy confirmed date-only records conservatively block their entire date and receive no timed reminder. Contact the customer and agree on a time before cancelling/replacing such a confirmed record; automatic time assignment is intentionally unavailable.
+
+## SQLite schema and startup migration
+
+Migration 1 runs atomically on startup and records its version in `schema_migrations`. It creates a new database when needed, or adds columns to the existing appointments table, preserving IDs, statuses, date, creation timestamps, and every original field. A failed transaction rolls back. It does not delete rows, rewrite history, or open/migrate files during builds.
+
+- `appointments`: original fields plus nullable UTC-millisecond start/end, buffer snapshot, and integer revision.
+- `availability`: dated local window and blocked flag.
+- `settings`: single duration/buffer configuration.
+- `sessions`: server session JSON and expiry milliseconds.
+- `email_jobs`: appointment FK, kind, revision, due time, state, attempts, lease ownership token, safe error code and sent time. `(appointment_id,kind,revision)` is unique.
+- `worker_state`: latest processor heartbeat.
+
+Existing `created_at` strings remain in their original SQLite UTC format; new scheduling/job/session timestamps are UTC milliseconds. There is no destructive down migration. Before a production upgrade, take and verify a consistent backup and rehearse the migration on a securely held copy outside this repository. Tests use synthetic legacy fixtures, never real customer data.
